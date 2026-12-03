@@ -23,7 +23,7 @@ jobs:
           gh release download v0.8.24 -p Protocols-0.8.24-source.zip
           echo '8c486b41423ee27ed2ef64a0a48b2348c0199cb9e4bb295726a9299611762f8e  Protocols-0.8.24-source.zip' | shasum -a 256 -c -
           mkdir source
-          unzip -q Protocols-0.8.24-source.zip -d source
+          python3 -m zipfile -e Protocols-0.8.24-source.zip source
           cd source
           npm ci --ignore-scripts --no-audit --no-fund
           node --test test/photo-import-regressions.test.cjs test/folder-runtime.test.cjs test/import-formats.test.cjs test/field-onenote.test.cjs test/ux-regressions.test.cjs
@@ -133,3 +133,4 @@ jobs:
           if(!$proc.WaitForExit(180000)){throw 'Restart test timed out'}
           Get-Content $outlog,$errlog
           if($proc.ExitCode -ne 0){throw 'Saved manual binding failed the existing restart regression'}
+
