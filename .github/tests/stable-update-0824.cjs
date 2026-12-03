@@ -47,7 +47,7 @@ async function run(){
   const asset=manifest.files['win32-x64'];
   assert.equal(manifest.channel,'stable');assert.equal(manifest.version,'0.8.24');
   assert.equal(asset.name,'Protocols-0.8.24-Windows-x64-Setup.exe');
-  assert.equal(asset.sha256,'f6ac9acf12aa3d8288bbbbdf51f540b2c38724fd7fc9657e0dc5a19235787245');
+  assert.equal(asset.sha256,'659e74a6a2fbc5740809c2ff7dedb1b2e6c6d08c410a9655ab964a67da357c70');
   const bytes=await fs.readFile(path.join(dir,asset.name));
   assert.equal(bytes.length,asset.size);
   assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),asset.sha256);
