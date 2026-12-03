@@ -1,0 +1,45 @@
+// Drives the installed application's renderer on a disposable Windows runner.
+const {chromium}=require('playwright-core');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function run(){
+  const profile=path.join(process.env.APPDATA,'OvaronProjects');
+  let port;
+  for(let i=0;i<180&&!port;i++){
+    try{port=Number((await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);}catch{}
+    if(!port)await sleep(250);
+  }
+  assert.ok(port>0,'Packaged app must open its local test endpoint');
+  const browser=await chromium.connectOverCDP('http://127.0.0.1:'+port);
+  const context=browser.contexts()[0];
+  const page=context.pages().find(p=>p.url().startsWith('projects://app/'))||await context.waitForEvent('page',{predicate:p=>p.url().startsWith('projects://app/')});
+  await page.waitForSelector('html[data-ready=true][data-app-version="0.8.22"]');
+  assert.equal(await page.title(),'Protocols');
+  const close=page.getByRole('button',{name:'Stäng guiden'});
+  if(await close.isVisible())await close.click();
+  await page.getByRole('button',{name:'Inställningar',exact:true}).click();
+  await page.locator('[data-settings-category="updates"]').click();
+  const settings=page.locator('[data-update-settings]');
+  assert.match(await settings.innerText(),/Installerad version: 0\.8\.22/);
+  await settings.getByRole('button',{name:'Sök efter uppdateringar'}).click();
+  const install=settings.getByRole('button',{name:'Starta om och uppdatera'});
+  await install.waitFor({timeout:240000});
+  assert.match(await page.locator('[data-update-banner]').innerText(),/0\.8\.23/);
+  const dir=path.join(profile,'updates');
+  const pending=JSON.parse(await fs.readFile(path.join(dir,'pending.json'),'utf8'));
+  const manifest=JSON.parse(pending.raw);
+  const asset=manifest.files['win32-x64'];
+  assert.equal(manifest.channel,'stable');assert.equal(manifest.version,'0.8.23');
+  assert.equal(asset.name,'Protocols-0.8.23-Windows-x64-Setup.exe');
+  assert.equal(asset.sha256,'5f63abf0d0c2abd3f6405c0832786c96f02b1ea775e5a271be1840ff08e0523e');
+  const bytes=await fs.readFile(path.join(dir,asset.name));
+  assert.equal(bytes.length,asset.size);
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),asset.sha256);
+  console.log('PASS 0.8.22 settings found and downloaded signed stable 0.8.23, SHA-256 '+asset.sha256);
+  await install.click({noWaitAfter:true});
+  console.log('Clicked Starta om och uppdatera');
+}
+run().then(()=>process.exit(0),e=>{console.error(e.message);process.exit(1);});
