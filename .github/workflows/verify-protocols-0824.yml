@@ -21,12 +21,12 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = arm64
           gh release download v0.8.24 -p Protocols-0.8.24-source.zip
-          echo '8c486b41423ee27ed2ef64a0a48b2348c0199cb9e4bb295726a9299611762f8e  Protocols-0.8.24-source.zip' | shasum -a 256 -c -
+          echo 'f634a93b7e9e61b2bb23a9276b4aa125ef1478a465d6703878a7d53bbc23f54a  Protocols-0.8.24-source.zip' | shasum -a 256 -c -
           mkdir source
           python3 -m zipfile -e Protocols-0.8.24-source.zip source
           cd source
           npm ci --ignore-scripts --no-audit --no-fund
-          node --test test/photo-import-regressions.test.cjs test/folder-runtime.test.cjs test/import-formats.test.cjs test/field-onenote.test.cjs test/ux-regressions.test.cjs
+          node --test test/notebook-binding-restart.test.cjs test/photo-import-regressions.test.cjs test/folder-runtime.test.cjs test/import-formats.test.cjs test/field-onenote.test.cjs test/ux-regressions.test.cjs
           node -e 'const fs=require("node:fs"), pkg=require("./package.json"); delete pkg.build.electronDist; fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2));'
           npm run build:mac -- --publish never
           app=dist/mac-arm64/Protocols.app
@@ -36,7 +36,8 @@ jobs:
           test "$(jq -r .passed "$RUNNER_TEMP/chat/CHAT-VERIFICATION.json")" = true
           (cd dist/mac-arm64 && /usr/bin/zip -q -r -y "../../../Protocols-0.8.24-Mac-arm64.zip" Protocols.app)
           node -e 'require("./src/updates.cjs").prepareMac(process.argv[1], process.argv[2], "0.8.24").catch(error => { console.error(error); process.exitCode = 1; })' ../Protocols-0.8.24-Mac-arm64.zip "$RUNNER_TEMP/staged-update"
-          gh release upload v0.8.24 ../Protocols-0.8.24-Mac-arm64.zip "$RUNNER_TEMP/chat/CHAT-VERIFICATION.json#Mac packaged app verification"
+          test "$(gh release view v0.8.24 --json isDraft --jq .isDraft)" = true
+          gh release upload v0.8.24 --clobber ../Protocols-0.8.24-Mac-arm64.zip "$RUNNER_TEMP/chat/CHAT-VERIFICATION.json#Mac packaged app verification"
   windows:
     if: ${{ !contains(github.event.head_commit.message, '[mac only]') }}
     runs-on: windows-latest
@@ -70,7 +71,7 @@ jobs:
             if(('sha256:'+(Get-FileHash $name).Hash.ToLowerInvariant()) -ne $asset.digest){throw 'Installer hash mismatch'}
           }
           gh release download v0.8.24 -p Protocols-0.8.24-source.zip
-          if((Get-FileHash Protocols-0.8.24-source.zip).Hash.ToLowerInvariant() -ne '8c486b41423ee27ed2ef64a0a48b2348c0199cb9e4bb295726a9299611762f8e'){throw 'Source hash mismatch'}
+          if((Get-FileHash Protocols-0.8.24-source.zip).Hash.ToLowerInvariant() -ne 'f634a93b7e9e61b2bb23a9276b4aa125ef1478a465d6703878a7d53bbc23f54a'){throw 'Source hash mismatch'}
           Expand-Archive Protocols-0.8.24-source.zip -DestinationPath source
           $fixtures=(Resolve-Path source/test/fixtures).Path
           $dest=Join-Path $env:RUNNER_TEMP 'protocols-installed'
@@ -133,4 +134,5 @@ jobs:
           if(!$proc.WaitForExit(180000)){throw 'Restart test timed out'}
           Get-Content $outlog,$errlog
           if($proc.ExitCode -ne 0){throw 'Saved manual binding failed the existing restart regression'}
+
 
