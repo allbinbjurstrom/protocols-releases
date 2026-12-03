@@ -26,7 +26,20 @@ async function run(){
   assert.match(await settings.innerText(),/Installerad version: 0\.8\.22/);
   await settings.getByRole('button',{name:'Sök efter uppdateringar'}).click();
   const install=settings.getByRole('button',{name:'Starta om och uppdatera'});
-  await install.waitFor({timeout:240000});
+  let lastMessage;
+  for(let i=0;i<150;i++){
+    const message=await settings.getByRole('status').textContent();
+    if(message!==lastMessage){console.log('Update status:',message);lastMessage=message;}
+    if(await install.isVisible())break;
+    if(/senare|senaste versionen|publicerad ännu/.test(message)){
+      const feed=await fetch('https://api.github.com/repos/allbinbjurstrom/protocols-releases/releases/latest',{headers:{'User-Agent':'Protocols-updater'}});
+      console.log('Unauthenticated public API:',feed.status,'quota remaining:',feed.headers.get('x-ratelimit-remaining'));
+      if(feed.ok)console.log('Latest from runner:',(await feed.json()).tag_name);
+      throw new Error('0.8.22 reported: '+message);
+    }
+    await sleep(2000);
+  }
+  assert.ok(await install.isVisible(),'Restart button missing. Last app message: '+lastMessage);
   assert.match(await page.locator('[data-update-banner]').innerText(),/0\.8\.23/);
   const dir=path.join(profile,'updates');
   const pending=JSON.parse(await fs.readFile(path.join(dir,'pending.json'),'utf8'));
