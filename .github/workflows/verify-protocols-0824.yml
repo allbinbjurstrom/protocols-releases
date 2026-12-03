@@ -81,6 +81,9 @@ jobs:
           Run $exe $argsOld
           $old=Get-Content "$workspace/SETUP-VERIFICATION.json" -Raw | ConvertFrom-Json
           if(!$old.passed -or $old.version -ne '0.8.23'){throw 'Old setup failed'}
+          $priorBinding=Join-Path $env:RUNNER_TEMP 'previous-binding'
+          Run $exe "--diagnostic --diagnostic-guided --diagnostic-sharepoint --diagnostic-headless --test-binding --diagnostic-dir=`"$priorBinding`""
+          Run $exe "--diagnostic --diagnostic-sharepoint --diagnostic-headless --test-binding --binding-restart --diagnostic-dir=`"$priorBinding`""
           $before=(Get-FileHash "$workspace/workspace.bin").Hash
           Run '.\Protocols-0.8.24-Windows-x64-Setup.exe' '/S --updated'
           if((Get-FileHash "$workspace/workspace.bin").Hash -ne $before){throw 'Installer changed saved workspace'}
@@ -91,7 +94,7 @@ jobs:
           $binding=Join-Path $env:RUNNER_TEMP 'binding'
           Run $exe "--diagnostic --diagnostic-guided --diagnostic-sharepoint --diagnostic-headless --diagnostic-dir=`"$sharepoint`""
           Run $exe "--diagnostic --diagnostic-guided --diagnostic-sharepoint --diagnostic-headless --test-binding --diagnostic-dir=`"$binding`""
-          Run $exe "--diagnostic --diagnostic-sharepoint --diagnostic-headless --test-binding --binding-restart --diagnostic-dir=`"$binding`""
+
           $restart.checks
           $clean=Join-Path $env:RUNNER_TEMP 'current-setup'
           Run $exe "--diagnostic --diagnostic-setup --diagnostic-headless --diagnostic-dir=`"$clean`" --setup-fixtures=`"$fixtures`""
@@ -116,3 +119,17 @@ jobs:
           if($LASTEXITCODE){exit $LASTEXITCODE}
           node .github/tests/stable-channel-0824.cjs
 
+      - name: Require existing manual-link restart regression to pass
+        if: always()
+        shell: pwsh
+        run: |
+          $dest=Join-Path $env:RUNNER_TEMP 'protocols-installed'
+          $exe=Join-Path $dest 'Protocols.exe'
+          if((Get-Item $exe).VersionInfo.ProductVersion -notmatch '^0\.8\.24(?:\.0)?$'){throw '0.8.24 not installed'}
+          $binding=Join-Path $env:RUNNER_TEMP 'binding'
+          $outlog=Join-Path $env:RUNNER_TEMP 'restart.out'
+          $errlog=Join-Path $env:RUNNER_TEMP 'restart.err'
+          $proc=Start-Process $exe -ArgumentList "--diagnostic --diagnostic-sharepoint --diagnostic-headless --test-binding --binding-restart --diagnostic-dir=`"$binding`"" -WindowStyle Hidden -PassThru -RedirectStandardOutput $outlog -RedirectStandardError $errlog
+          if(!$proc.WaitForExit(180000)){throw 'Restart test timed out'}
+          Get-Content $outlog,$errlog
+          if($proc.ExitCode -ne 0){throw 'Saved manual binding failed the existing restart regression'}
