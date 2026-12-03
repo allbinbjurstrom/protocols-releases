@@ -142,3 +142,7 @@ jobs:
           if($proc.ExitCode -ne 0){throw 'Saved manual binding failed the existing restart regression'}
 
 
+      - name: Check Local diagnostics in the installed upgraded application
+        shell: pwsh
+        run: |
+          node .github/tests/upgraded-diagnostics-0825.cjs (Join-Path $env:RUNNER_TEMP 'protocols-installed/Protocols.exe')
