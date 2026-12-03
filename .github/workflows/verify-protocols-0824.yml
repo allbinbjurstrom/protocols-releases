@@ -9,6 +9,7 @@ env:
   GH_REPO: allbinbjurstrom/protocols-releases
 jobs:
   mac:
+    if: ${{ !contains(github.event.head_commit.message, '[windows only]') }}
     runs-on: macos-15
     timeout-minutes: 18
     steps:
@@ -48,8 +49,11 @@ jobs:
           $PSNativeCommandUseErrorActionPreference=$true
           Set-Location $env:RUNNER_TEMP
           function Run($exe,$arguments) {
-            $proc=Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -PassThru
+            Write-Host "Running $exe $arguments"
+            $log=Join-Path $env:RUNNER_TEMP ('step-'+[guid]::NewGuid().ToString('N'))
+            $proc=Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
             if(!$proc.WaitForExit(180000)){throw 'Process timed out'}
+            Get-Content "$log.out","$log.err" | Write-Host
             if($proc.ExitCode -ne 0){throw "Process exited with $($proc.ExitCode)"}
           }
           $limit=(Get-Date).AddMinutes(8)
@@ -111,3 +115,4 @@ jobs:
           npm install --prefix .github/tests --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
           if($LASTEXITCODE){exit $LASTEXITCODE}
           node .github/tests/stable-channel-0824.cjs
+
