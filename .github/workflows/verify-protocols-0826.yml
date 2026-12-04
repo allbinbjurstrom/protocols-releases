@@ -109,7 +109,7 @@ jobs:
           if(!$report.passed -or $report.version -ne '0.8.26'){throw 'Installed stable guide failed'}
           $report.checks
           if((Get-Item $exe).VersionInfo.ProductVersion -notmatch '^0\.8\.26(?:\.0)?$'){throw 'Wrong installed PE version'}
-          if((Get-FileHash 'Protocols-0.8.26-Windows-x64-Setup.exe').Hash -ne 'PENDING_WINDOWS_HASH'){throw 'Not the tested installer'}
+          if((Get-FileHash 'Protocols-0.8.26-Windows-x64-Setup.exe').Hash -ne '06DA6D7AACEBDA764BCB4E7B4EBD3524ABD68ED601AF767ABF5D5A9F3E308C85'){throw 'Not the tested installer'}
           $profileDir=Join-Path $env:APPDATA 'OvaronProjects'
           $app=Start-Process $exe -ArgumentList '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0' -WindowStyle Hidden -PassThru
           Write-Host "Installed stable launch PID $($app.Id) file $exe"
