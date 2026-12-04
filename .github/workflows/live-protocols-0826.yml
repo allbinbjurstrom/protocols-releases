@@ -1,0 +1,56 @@
+name: Check 0.8.25 in-app update to 0.8.26
+on:
+  push:
+    branches: [codex/live-protocols-0826]
+permissions:
+  contents: read
+jobs:
+  in-app-upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install UI test driver
+        run: npm install --prefix .github/tests --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+      - name: Update through the installed app on a fresh Windows machine
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $PSNativeCommandUseErrorActionPreference=$true
+          $before='Protocols-0.8.25-Windows-x64-Setup.exe'
+          gh release download v0.8.25 -R allbinbjurstrom/protocols-releases -p $before -D $env:RUNNER_TEMP
+          $installer=Join-Path $env:RUNNER_TEMP $before
+          if((Get-FileHash $installer).Hash -ne '87A783FFC442BB2D633A31370AC9C731DB0A953B0E28888F865BE52D019D1DA8'){throw 'Previous installer hash mismatch'}
+          $dest=Join-Path $env:RUNNER_TEMP 'protocols-installed'
+          $localProfile=Join-Path $env:APPDATA 'OvaronProjects'
+          if(Test-Path $localProfile){throw 'Expected a fresh runner profile'}
+          $initial=Start-Process $installer -ArgumentList "/S /D=$dest" -PassThru -WindowStyle Hidden
+          if(!$initial.WaitForExit(180000) -or $initial.ExitCode -ne 0){throw 'Previous installation failed'}
+          # A manual-updates preference keeps the initial background check from racing the button.
+          $pref=New-Item (Join-Path $localProfile 'updates') -ItemType Directory -Force
+          '{"automatic":false}'|Set-Content (Join-Path $pref.FullName 'preferences.json') -Encoding utf8NoBOM
+          $exe=Join-Path $dest 'Protocols.exe'
+          $asar=Join-Path $dest 'resources/app.asar'
+          $firstHash=(Get-FileHash $asar).Hash
+          $old=Start-Process $exe -ArgumentList '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0' -WindowStyle Hidden -PassThru
+          node .github/tests/stable-update-0826.cjs
+          if(!$old.WaitForExit(120000)){throw 'Old app did not exit after clicking install'}
+          $until=(Get-Date).AddMinutes(4)
+          do {
+            Start-Sleep -Seconds 2
+            $replacement=Get-Process -Name Protocols -ErrorAction SilentlyContinue | Where-Object {
+              $_.Path -eq $exe -and $_.Id -ne $old.Id -and $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq 'Protocols'
+            } | Select-Object -First 1
+            if($replacement -and ((Get-Item $exe).VersionInfo.ProductVersion -match '^0\.8\.26(?:\.0)?$') -and (Get-FileHash $asar).Hash -ne $firstHash){break}
+            $replacement=$null
+          }while((Get-Date) -lt $until)
+          if(!$replacement){throw 'New app with 0.8.26 main window did not relaunch'}
+          Write-Host "PASS Previous process $($old.Id) exited. Reopened process $($replacement.Id), title $($replacement.MainWindowTitle), version $((Get-Item $exe).VersionInfo.ProductVersion), resources replaced."
+          node .github/tests/upgraded-diagnostics-0826.cjs $exe
