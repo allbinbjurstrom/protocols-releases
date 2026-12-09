@@ -3,14 +3,14 @@ on:
   push:
     branches: [codex/verify-protocols-0828]
 permissions:
-  contents: write
+  contents: read
 env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: allbinbjurstrom/protocols-releases
 jobs:
   mac:
     if: ${{ !contains(github.event.head_commit.message, '[windows only]') }}
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +43,15 @@ jobs:
           (cd dist/mac-arm64 && /usr/bin/zip -q -r -y "../../../Protocols-0.8.28-Mac-arm64.zip" Protocols.app)
           node -e 'require("./src/updates.cjs").prepareMac(process.argv[1], process.argv[2], "0.8.28").catch(error => { console.error(error); process.exitCode = 1; })' ../Protocols-0.8.28-Mac-arm64.zip "$RUNNER_TEMP/staged-update"
           test "$(gh release view v0.8.28 --json isDraft --jq .isDraft)" = true
-          gh release upload v0.8.28 ../Protocols-0.8.28-Mac-arm64.zip "$RUNNER_TEMP/chat/CHAT-VERIFICATION.json#Mac packaged app verification"
+          cp "$RUNNER_TEMP/chat/CHAT-VERIFICATION.json" ../CHAT-VERIFICATION.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-tested-package-0828
+          path: |
+            Protocols-0.8.28-Mac-arm64.zip
+            CHAT-VERIFICATION.json
+          compression-level: 0
+          if-no-files-found: error
   windows:
     if: ${{ !contains(github.event.head_commit.message, '[mac only]') }}
     runs-on: windows-latest
